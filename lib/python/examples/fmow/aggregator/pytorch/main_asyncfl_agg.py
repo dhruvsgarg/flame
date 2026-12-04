@@ -26,6 +26,8 @@ class PyTorchFMoWAsyncAggregator(FMoWAggregatorMixin, TopAggregator):
     fl_type = "async, fedbuff"
 
     def __init__(self, config, log_to_wandb=False):
+        if config.selector.sort.value == "async_oort":
+            self.fl_type = "async, felix"
         super().__init__(config, log_to_wandb)
         self.reject_stale_updates = config.hyperparameters.reject_stale_updates or False
 

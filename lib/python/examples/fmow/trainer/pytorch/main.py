@@ -838,6 +838,7 @@ class PyTorchFMoWTrainer(SatelliteSimulation, Trainer):
 
         return batches_processed, last_loss
 
+    @torch.no_grad()
     def evaluate(self) -> None:
         """Evaluate a model."""
         # Implement only forward pass evaluate if the trainer is available to train or to evaluate
@@ -853,6 +854,19 @@ class PyTorchFMoWTrainer(SatelliteSimulation, Trainer):
                 f"Evaluate (forward pass) will not be run for trainer id {self.trainer_id}. task_to_perform = {self.task_to_perform} and trainer avl_state = {self.avl_state.value} and wait_until_next_avl = {self.wait_until_next_avl}"
             )
             return
+
+        self.reset_stat_utility()
+        self.reset_local_accuracy()
+        self.dataset_size = 0
+        if self.satellite_assignment_delivered():
+            self._admit_captured_images()
+            self._rebuild_train_loader()
+            self.dataset_size = len(self.train_loader.dataset)
+        if self.dataset_size == 0:
+            self._sim_round_duration = 0.0
+            self._sim_completion_ts = self.satellite_training_start_s()
+            return
+        self.model.eval()
 
         # Refresh availability at this task's current time (both modes).
         self._refresh_avl_state()

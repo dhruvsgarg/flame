@@ -1,0 +1,60 @@
+# Uses the same shared cache as fmow_fedavg_cached_smoke_n10.yaml.
+experiments:
+  - name: fmow_felix_smoke_n10
+    description: "FMoW FeLiX: guided async selection, utility probes and satellite notifications."
+    baseline: felix
+    trainer:
+      num_trainers: 10
+      start_id: 1
+      time_mode: simulated
+      dataset:
+        path_style: true
+      availability:
+        mode: satellite
+      enable_training_delays: true
+      hyperparameters:
+        batchSize: 16
+        learningRate: 0.0001
+        use_oort_loss_fn: 'True'
+        fmow_config_path: lib/python/examples/fmow/configs/fmow_config.yaml
+        simCompletionLegSeconds: 0.0
+    aggregator:
+      config_template: metadata/aggregator_base.json
+      selector: async_oort
+      tracking_mode: default
+      agg_goal: 2
+      log_to_wandb: false
+      config_overrides:
+        job:
+          id: fmow_felix_smoke_n10
+          name: fmow
+        hyperparameters:
+          batchSize: 16
+          learningRate: 0.0001
+          rounds: 10
+          max_experiment_runtime_s: 3600
+          fmow_config_path: lib/python/examples/fmow/configs/fmow_config.yaml
+          sim_unavailability: 'True'
+          avail_knowledge: notify
+          avail_select_filter: 'True'
+          proactive_inflight_evict: 'True'
+          simRedispatchGapSeconds: 0.0
+          min_trainers_to_start: 10
+          min_trainers_join_timeout_s: 600
+          trainer_recv_wall_timeout_s: 600
+        selector:
+          kwargs:
+            c: 4
+            is_async: true
+            evalGoalFactor: 1.0
+            evalStaleGate: 1  # Short smoke must exercise utility-only tasks.
+        optimizer:
+          kwargs:
+            dataset_name: fmow
+            learning_rate: 1.0  # Explicit smoke setting; not a tuned FMoW optimum.
+    execution:
+      num_gpus: 2
+      sleep_between_spawns: 1.0
+      aggregator_warmup_time: 15
+      monitoring:
+        enabled: false

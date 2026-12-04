@@ -14,6 +14,7 @@ from sortedcontainers import SortedDict
 from flame.common.util import pack_weights
 from flame.channel import KEY_CH_SELECT_REQUESTER
 from flame.end import KEY_END_STATE, VAL_END_STATE_RECVD
+from flame.config import SelectorType
 from flame.mode.horizontal.syncfl.top_aggregator import TopAggregator as SyncAggregator
 from flame.mode.message import MessageType as M
 from flame.optimizer.fedbuff import FedBuff
@@ -28,6 +29,7 @@ DELTA = pack_weights({"classifier.weight": torch.ones(1, 1)})
 
 
 class AsyncChannel(Channel):
+    selector_sort = SelectorType.FEDBUFF
     def __init__(self, durations, goal, concurrency=None, capture_at=0):
         super().__init__(durations)
         self._selector = FedBuffSelector(c=concurrency or len(durations), aggGoal=goal, _seed=0)
@@ -81,20 +83,20 @@ class Link:
         return LinkState(rate, self.propagation, self.horizon)
 
 
-def runtime(tmp_path, monkeypatch, durations, goal=1, *, concurrency=None, capture_at=0, trace=False, provider=None, horizon=10000):
+def runtime(tmp_path, monkeypatch, durations, goal=1, *, concurrency=None, capture_at=0, trace=False, provider=None, horizon=10000, channel_cls=AsyncChannel):
     path = Path(__file__).parents[1] / "aggregator/pytorch/main_asyncfl_agg.py"
     monkeypatch.syspath_prepend(str(path.parent))
     spec = importlib.util.spec_from_file_location("fmow_async_test", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    ch = AsyncChannel(durations, goal, concurrency, capture_at)
+    ch = channel_cls(durations, goal, concurrency, capture_at)
     base = make_runtime(ch, goal)
     base.config.hyperparameters.fmow_config_path = str(tmp_path / "fmow.yaml")
     (tmp_path / "fmow.yaml").write_text("{}")
     hp = base.config.hyperparameters
     hp.learning_rate, hp.batch_size, hp.reject_stale_updates = .0001, 16, False
     hp.sync_wait_for_k = False
-    base.config.selector = SimpleNamespace(kwargs={"c": ch._selector.c})
+    base.config.selector = SimpleNamespace(sort=ch.selector_sort, kwargs={"c": ch._selector.c})
     base._join_barrier_done = True
     base.optimizer = FedBuff(learning_rate=1.0, agg_rate_conf={"type": "old"})
     base.model = torch.nn.Module()
