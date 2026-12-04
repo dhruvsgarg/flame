@@ -1,0 +1,44 @@
+# Build the cache with setup/build_feature_cache.py before launching this file.
+experiments:
+  - name: fmow_fedavg_cached_smoke_n10
+    description: "FMoW FedAvg with shared FP32 frozen-prefix features."
+    baseline: fedavg
+    trainer:
+      num_trainers: 10
+      start_id: 1
+      time_mode: simulated
+      dataset:
+        path_style: true
+      availability:
+        mode: syn_0
+      enable_training_delays: true
+      hyperparameters:
+        batchSize: 16
+        learningRate: 0.0001
+        fmow_config_path: lib/python/examples/fmow/configs/fmow_config.yaml
+    aggregator:
+      config_template: metadata/aggregator_base.json
+      selector: random
+      tracking_mode: default
+      agg_goal: 5
+      log_to_wandb: false
+      config_overrides:
+        job:
+          id: fmow_fedavg_cached_smoke_n10
+          name: fmow
+        hyperparameters:
+          batchSize: 16
+          learningRate: 0.0001
+          rounds: 10
+          max_experiment_runtime_s: 3600
+          fmow_config_path: lib/python/examples/fmow/configs/fmow_config.yaml
+        selector:
+          kwargs:
+            k: 5
+            c: 5
+    execution:
+      num_gpus: 2
+      sleep_between_spawns: 1.0
+      aggregator_warmup_time: 15
+      monitoring:
+        enabled: false

@@ -89,6 +89,7 @@ def make_trainer(tmp_path, monkeypatch, packet):
     trainer.model = torch.nn.Linear(1, 1, bias=False)
     trainer.framework = MLFramework.PYTORCH
     trainer.datasampler = SimpleNamespace(handle_metadata_from_aggregator=lambda msg: None)
+    trainer.fmow_dataset = SimpleNamespace(prepare_model=lambda model: None)
     channel = SimpleNamespace(
         await_join=lambda: False, one_end=lambda state: "agg", recv=lambda end: (packet, None),
         cleanup_recvd_ends=Mock(), _selector=SimpleNamespace(ordered_updates_recv_ends=[]),

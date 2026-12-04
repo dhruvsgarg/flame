@@ -4,6 +4,42 @@
 and ground-station settings to setup and both training roles. The experiment
 YAML separately chooses trainer count, GPUs, aggregation, and availability mode.
 
+## Shared frozen-feature cache
+
+Training can read shared FP32 DenseNet features instead of decoding each PNG and
+repeating the frozen prefix. This is enabled by default with
+`dataset.cache_features: true`. Normal `setup_fmow.py all` prepares the cache
+after the dataset and satellite inputs. To prepare only the cache on a GPU, then
+launch the experiment from the repository root:
+
+```bash
+python lib/python/examples/fmow/setup/setup_fmow.py features \
+  --config lib/python/examples/fmow/configs/fmow_config.yaml
+python -m flame.launch.run_experiment \
+  lib/python/examples/fmow/exports/fmow_fedavg_cached_smoke_n10.yaml
+```
+
+The builder writes `feature_cache_fp32/` inside the configured dataset directory.
+Setup validates and reuses a compatible existing cache. Enabled training requires
+that cache and gives the setup command if it is missing. Set
+`dataset.cache_features: false` to skip cache preparation and force RGB training,
+even when a cache exists. Startup logs show the selected input path. The optional
+standalone `setup/build_feature_cache.py --checkpoint` command supports caching
+a checkpoint with a different frozen prefix. Metadata, preprocessing and frozen
+weights must match; an incompatible cache requires rebuilding. All trainers
+memory-map the same artifact (about 70 GiB for the full 224-pixel training set).
+Keep it on fast shared local storage and include construction/loading costs when
+benchmarking.
+
+Only training images are cached. Original image IDs and capture cutoffs still
+determine each satellite's dataset; precomputing features admits no future images.
+The aggregator continues evaluating full RGB images, and checkpoint keys, local
+SGD, batch size and epochs are unchanged.
+
+The dataset prepares the model for its selected input format automatically.
+Both training and utility evaluation use the same dataset API and call
+`model(batch)`; image-based aggregation evaluation is unchanged.
+
 ## Configuration at a glance
 
 This example shows every supported field, using the checked-in settings with
@@ -14,6 +50,7 @@ dataset:
   root_dir: lib/python/examples/fmow/data/fmow
   num_classes: 62
   image_size: 224             # Pixels
+  cache_features: true       # Prepare/reuse frozen features during setup
 
 satellites:
   leo_dir: lib/python/examples/fmow/metadata/leo

@@ -52,7 +52,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from fmow.simulation import SatelliteSimulation
 from model import build_model
-from fmow_dataset import FMoWDataset
+from fmow.dependencies.fmow_dataset import FMoWDataset
 
 logger = logging.getLogger(__name__)
 
@@ -446,8 +446,10 @@ class PyTorchFMoWTrainer(SatelliteSimulation, Trainer):
         self.capture_idx = 0
         self.image_buffer = deque() # For future storage capacity
 
-        self.fmow_dataset = FMoWDataset(self.fmow_cfg.dataset.root_dir)
+        self.fmow_dataset = FMoWDataset(self.fmow_cfg.dataset.root_dir, split="train",
+            cache_features=self.fmow_cfg.dataset.cache_features)
         self.fmow_dataset.set_transform(self.fmow_cfg.dataset.image_size)
+        self.fmow_dataset.prepare_model(self.model)
 
         self._admit_captured_images()
         self._rebuild_train_loader()
@@ -475,7 +477,12 @@ class PyTorchFMoWTrainer(SatelliteSimulation, Trainer):
         while self.capture_idx < len(events) and events[self.capture_idx][0] <= now:
             self.image_buffer.append(int(events[self.capture_idx][1]))
             self.capture_idx += 1
-    
+
+    def _on_training_assignment(self, msg):
+        super()._on_training_assignment(msg)
+        if self.satellite_assignment_delivered():
+            self.fmow_dataset.prepare_model(self.model)
+
     def _rebuild_train_loader(self) -> None:
         indices = list(self.image_buffer)
         subset = data_utils.Subset(self.fmow_dataset, indices)
