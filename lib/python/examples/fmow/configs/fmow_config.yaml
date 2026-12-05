@@ -2,6 +2,7 @@ dataset:
   root_dir: lib/python/examples/fmow/data/fmow
   num_classes: 62
   image_size: 224
+  cache_features: true
 
 satellites:
   leo_dir: lib/python/examples/fmow/metadata/leo

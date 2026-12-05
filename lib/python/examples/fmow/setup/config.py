@@ -9,6 +9,7 @@ class DatasetConfig:
     root_dir: str = "lib/python/examples/fmow/data/fmow"
     num_classes: int = 62
     image_size: int = 224
+    cache_features: bool = True
 
 @dataclass
 class SatellitesConfig:
