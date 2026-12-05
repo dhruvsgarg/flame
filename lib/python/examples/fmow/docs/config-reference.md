@@ -47,6 +47,22 @@ weighting and satellite availability notifications. The short smoke uses
 rates are smoke settings, not a convergence-tuned FMoW configuration. Both image
 and cached trainers refresh capture membership and reset utility for each probe.
 
+Scheduled aggregator scores cover the entire metadata `test` split, including
+the final partial batch. `eval_every_n_rounds` sets the interval; set
+`eval_every_n_commits: 1` to prevent the shared snapshot stride from thinning
+that schedule a second time. These global scores are separate from FeLiX's
+client utility probes. Scoring still uses original RGB images.
+
+At normal shutdown, including a simulation-horizon stop, FMoW waits for any
+background score and fully scores the last committed model if it has not
+already been scored. An incomplete aggregation cycle never replaces that model.
+Shutdown atomically writes `<run>/checkpoints/final.pt` regardless of periodic
+checkpoint settings or the registry backend. Direct entrypoint runs without
+`FLAME_TELEMETRY_DIR` write `checkpoints/final.pt` in the working directory.
+Final checkpoint or scoring failures fail the run rather than
+silently reporting success. Set `final_full_eval: true` in the experiment to
+give the launcher's watchdog an additional hour for shutdown scoring.
+
 ## Configuration at a glance
 
 This example shows every supported field, using the checked-in settings with
