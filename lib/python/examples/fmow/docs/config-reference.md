@@ -63,6 +63,16 @@ Final checkpoint or scoring failures fail the run rather than
 silently reporting success. Set `final_full_eval: true` in the experiment to
 give the launcher's watchdog an additional hour for shutdown scoring.
 
+FMoW's async aggregator (FeLiX and FedBuff) defaults both
+`send_timeout_wait_s` and `trainer_recv_wall_timeout_s` to 21,600 seconds
+(six hours), unless explicitly configured. The task limit governs slot reclaim
+in simulation seconds in simulated mode, or wall seconds in real mode. The host
+receive limit always uses wall seconds; the async barrier also uses the task
+limit as a wall-time failsafe. The six-hour defaults are conservative bounds,
+not measured FMoW task durations. Set explicit limits from the longest expected
+late-run task plus transfer and host contention margin. Existing exports that
+explicitly set a shorter receive deadline retain that value.
+
 ## Configuration at a glance
 
 This example shows every supported field, using the checked-in settings with
