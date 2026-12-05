@@ -40,6 +40,13 @@ The dataset prepares the model for its selected input format automatically.
 Both training and utility evaluation use the same dataset API and call
 `model(batch)`; image-based aggregation evaluation is unchanged.
 
+For FeLiX, use `exports/fmow_felix_smoke_n10.yaml` after building the same cache.
+It reuses the async aggregator with Async Oort selection, utility-aware FedBuff
+weighting and satellite availability notifications. The short smoke uses
+`evalStaleGate: 1` so evaluation-only tasks are exercised; its explicit learning
+rates are smoke settings, not a convergence-tuned FMoW configuration. Both image
+and cached trainers refresh capture membership and reset utility for each probe.
+
 ## Configuration at a glance
 
 This example shows every supported field, using the checked-in settings with
