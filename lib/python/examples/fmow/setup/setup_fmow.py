@@ -10,6 +10,7 @@ from generate_satellite_availability import write_satellite_availability
 
 _CONFIG_PATH = Path(__file__).parent.parent / "configs" / "fmow_config.yaml"
 _DOWNLOAD_SCRIPT = Path(__file__).parent / "download_fmow_dataset.sh"
+_CACHE_SCRIPT = Path(__file__).parent / "build_feature_cache.py"
 
 def download_fmow(config: dict) -> None:
     data_dir = Path(config.dataset.root_dir)
@@ -26,7 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description="Prepare FMoW data and satellite inputs.")
     parser.add_argument(
         "command", nargs="?", default="all",
-        choices=["all", "download", "captures", "ground-stations", "availability"],
+        choices=["all", "download", "captures", "ground-stations", "availability", "features"],
     )
     parser.add_argument("--config", type=Path, default=_CONFIG_PATH)
     args = parser.parse_args()
@@ -58,6 +59,9 @@ def main():
             )
         else:
             print("[setup_fmow] No ground_stations settings; skipped trace generation")
+
+    if args.command in ("all", "features") and config.dataset.cache_features:
+        subprocess.run([sys.executable, str(_CACHE_SCRIPT), "--config", str(args.config)], check=True)
 
 if __name__ == "__main__":
     main()

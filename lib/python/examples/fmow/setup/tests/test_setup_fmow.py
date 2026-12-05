@@ -42,9 +42,28 @@ class SetupFMoWTests(unittest.TestCase):
         captures.schedule_image_capture = Mock()
         with patch.dict(sys.modules, {"captures": captures}), \
              patch.object(setup_fmow, "download_fmow") as download, \
+             patch.object(setup_fmow.subprocess, "run") as cache_builder, \
              patch.object(sys, "argv", ["setup_fmow", command, "--config", str(self.config)]):
             setup_fmow.main()
+        self.cache_builder = cache_builder
         return download, captures.schedule_image_capture
+
+    def test_default_setup_prepares_features_and_reuses_config(self):
+        self.run_setup()
+        self.cache_builder.assert_called_once_with(
+            [sys.executable, str(setup_fmow._CACHE_SCRIPT), "--config", str(self.config)], check=True)
+
+    def test_disabled_cache_skips_feature_preparation(self):
+        self.settings["dataset"] = {"cache_features": False}
+        self.run_setup()
+        self.cache_builder.assert_not_called()
+
+    def test_features_only_does_not_regenerate_satellite_inputs(self):
+        download, captures = self.run_setup("features")
+        download.assert_not_called()
+        captures.assert_not_called()
+        self.cache_builder.assert_called_once()
+        self.assertFalse((self.leo / "ground_stations.yaml").exists())
 
     def test_all_generates_stations_before_trace_at_configured_paths(self):
         self.settings["ground_stations"] = {
