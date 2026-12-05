@@ -19,6 +19,8 @@ from flame.mode.horizontal.asyncfl.top_aggregator import TopAggregator
 
 from fmow_agg_common import FMoWAggregatorMixin, run_aggregator
 
+_FMOW_ASYNC_TIMEOUT_S = 6 * 60 * 60
+
 
 class PyTorchFMoWAsyncAggregator(FMoWAggregatorMixin, TopAggregator):
     """Reuse the satellite workload without imposing synchronous quorum policy."""
@@ -26,6 +28,14 @@ class PyTorchFMoWAsyncAggregator(FMoWAggregatorMixin, TopAggregator):
     fl_type = "async, fedbuff"
 
     def __init__(self, config, log_to_wandb=False):
+        # Growing captured datasets can take longer than Flame's 90s task
+        # timeout. Apply workload defaults before channels create selectors.
+        hp = config.hyperparameters
+        if getattr(hp, "send_timeout_wait_s", None) is None:
+            hp.send_timeout_wait_s = config.selector.kwargs.get(
+                "send_timeout_wait_s", _FMOW_ASYNC_TIMEOUT_S)
+        if getattr(hp, "trainer_recv_wall_timeout_s", None) is None:
+            hp.trainer_recv_wall_timeout_s = _FMOW_ASYNC_TIMEOUT_S
         if config.selector.sort.value == "async_oort":
             self.fl_type = "async, felix"
         super().__init__(config, log_to_wandb)
