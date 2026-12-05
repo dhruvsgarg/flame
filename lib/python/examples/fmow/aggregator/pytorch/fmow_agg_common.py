@@ -16,6 +16,7 @@
 """FMoW model, data, evaluation and host waits shared by FL entrypoints."""
 
 import logging
+import os
 import sys
 import math
 import time
@@ -142,8 +143,15 @@ class FMoWAggregatorMixin(SatelliteSimulation):
         # Implement this if testing is needed in aggregator
         pass
 
-    def evaluate(self) -> None:
+    def _update_model(self):
+        super()._update_model()
+        self._fmow_committed_round = self._round
+
+    def evaluate(self, *, final=False) -> None:
         """Evaluate (test) a model."""
+        if not final:
+            if getattr(self, "_round_committed", True) is False:
+                return
         # Gate eval cadence (evalEveryNRounds) instead of evaluating every round;
         # the full test pass dominates per-round cost at n300. Used by the
         # FedDance arm (this is its aggregator stack). Always eval round 1.
@@ -151,30 +159,29 @@ class FMoWAggregatorMixin(SatelliteSimulation):
             getattr(self.config.hyperparameters, "eval_every_n_rounds", 10) or 10
         )
         is_last_round = self._round >= self._rounds
-        if self._round != 1 and (self._round % eval_every != 0) and not is_last_round:
+        if not final and self._round != 1 and (self._round % eval_every != 0) and not is_last_round:
             return
+        self._wait_for_fmow_evaluation()
         # Off the critical path: snapshot weights now, run the test-set forward
-        # pass in a daemon thread so the aggregator keeps progressing.
-        eval_model = self._eval_snapshot_model()
+        # pass in a background thread so the aggregator keeps progressing.
+        # At shutdown no more commits can occur; score the committed model
+        # directly, bypassing both periodic cadence gates.
+        eval_model = self.model if final else self._eval_snapshot_model()
         if eval_model is None:
             return
-        round_num = self._round
+        round_num = getattr(self, "_fmow_committed_round", 0) if final else self._round
         test_loader, device = self.test_loader, self.device
-
-        max_batches = None if is_last_round else 5
 
         def _job():
             try:
                 eval_model.eval()
-                total_batches = len(test_loader) if max_batches is None else max_batches
+                total_batches = len(test_loader)
                 logger.info(f"[EVAL_START] round={round_num} total_batches={total_batches} device={device}")
                 test_loss = 0
                 correct = 0
                 total = 0
                 with torch.no_grad():
                     for i, (data, target) in enumerate(test_loader):
-                        if max_batches is not None and i >= max_batches:
-                            break
                         data, target = data.to(device), target.to(device)
                         output = eval_model(data)
                         test_loss += F.cross_entropy(output, target, reduction="sum").item()
@@ -184,20 +191,52 @@ class FMoWAggregatorMixin(SatelliteSimulation):
                         if i % 100 == 0:
                             logger.info(f"[EVAL_PROGRESS] round={round_num} batch={i}/{total_batches} samples={total}")
 
+                logger.info(f"[EVAL_COMPLETE] round={round_num} samples={total} final={final}")
                 self._eval_emit(round_num, test_loss / total, correct / total)
-            except Exception as e:  # eval must never break training
+                self._fmow_last_scored_round = round_num
+            except Exception as e:  # Periodic eval must never break training.
+                if final:
+                    raise
                 logger.warning(f"[ASYNC_EVAL] failed (non-fatal): {e}")
             finally:
                 self._eval_release()
 
-        if is_last_round:
+        if final or is_last_round:
             _job()
         else:
             import threading
-            threading.Thread(target=_job, daemon=True).start()
+            self._fmow_eval_thread = threading.Thread(target=_job, daemon=False)
+            self._fmow_eval_thread.start()
 
         # print to save to file
         logger.debug(f"loss list at fmow agg: {self.loss_list}")
+
+    def _wait_for_fmow_evaluation(self):
+        thread = getattr(self, "_fmow_eval_thread", None)
+        if thread is not None:
+            thread.join()
+
+    def save_model(self):
+        """Finish run artifacts even when the horizon stops a partial cycle."""
+        self._wait_for_fmow_evaluation()
+        round_num = getattr(self, "_fmow_committed_round", 0)
+        directory = Path(os.environ.get("FLAME_TELEMETRY_DIR", "telemetry")).parent / "checkpoints"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / "final.pt"
+        blob = {
+            "round": round_num,
+            "sim_time_s": float(self._vclock.now) if self.simulated else time.time() - self.agg_start_time_ts,
+            "wall_ts": time.time(),
+            "time_mode": self.time_mode,
+            "state_dict": {k: v.detach().to("cpu", copy=True)
+                           for k, v in self.model.state_dict().items()},
+        }
+        torch.save(blob, path.with_suffix(".pt.tmp"))
+        path.with_suffix(".pt.tmp").replace(path)
+        logger.info(f"[FINAL_CHECKPOINT] round={round_num} path={path}")
+        if getattr(self, "_fmow_last_scored_round", None) != round_num:
+            self.evaluate(final=True)
+        super().save_model()
 
     def check_and_sleep(self) -> None:
         """Induce transient unavailability"""
