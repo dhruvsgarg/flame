@@ -1,0 +1,79 @@
+# FMoW FedBuff async, 200 trainers, 3 h real-time, optional satellite link layer.
+#
+# Pick an arm in the &link_layer block (shared by trainer and aggregator):
+#   baseline (default):  enabled: false
+#   direct:              enabled: true, routing: direct, visibleOnly: false
+#   directvisible:       enabled: true, routing: direct, visibleOnly: true
+#   isl:                 enabled: true, routing: isl
+# Set name and job.id per arm so runs stay distinguishable.
+#
+# Comparable FedAvg run: fmow_fedavg_n200.yaml with this file's trainer and aggregator
+# settings, the same code, and the same captures.npz.
+experiments:
+- name: fmow_fedbuff_n200
+  description: FMoW FedBuff async, 200 trainers, 3 h real-time, optional link layer.
+  baseline: fedbuff
+  trainer:
+    num_trainers: 200
+    start_id: 1
+    dataset:
+      path_style: true
+    availability:
+      mode: syn_0
+    enable_training_delays: true
+    time_mode: real
+    hyperparameters:
+      batchSize: 16
+      learningRate: 0.0001
+      linkLayer: &link_layer
+        enabled: false
+        affectsDelay: true
+        routing: direct            # direct | isl
+        direct:
+          visibleOnly: false       # direct only: select only satellites in view
+        transfer:
+          unreachableCommS: 86400  # stall when a satellite never has a path
+        isl:                       # isl only
+          throughputMbps: 2500
+          gatewaySelection: best_rate
+          latencyPath: lib/python/examples/fmow/metadata/leo/latency.npz
+        satelliteEcefPath: lib/python/examples/fmow/metadata/leo/ecef.npz
+  aggregator:
+    config_template: metadata/aggregator_base.json
+    selector: fedbuff
+    tracking_mode: default
+    agg_goal: 3
+    log_to_wandb: false
+    config_overrides:
+      job:
+        id: fmow_fedbuff_n200
+      hyperparameters:
+        batchSize: 16
+        learningRate: 0.0001
+        seed: 1234
+        rounds: 100000
+        fmow_config_path: lib/python/examples/fmow/configs/fmow_config.yaml
+        max_experiment_runtime_s: 10800
+        evalEveryNRounds: 10
+        eval_max_samples: 3000
+        eval_every_n_commits: 1
+        min_trainers_to_start: 200
+        min_trainers_join_timeout_s: 600
+        sim_unavailability: 'True'  # with syn_0: all available, but stalled picks time out
+        availability_trace: syn_0
+        linkLayer: *link_layer
+      selector:
+        kwargs:
+          c: 3
+      optimizer:
+        kwargs:
+          dataset_name: fmow
+          learning_rate: 1.0  # FedBuff server LR, untuned for FMoW
+          agg_rate_conf:
+            type: old  # alpha = 1/sqrt(1 + staleness)
+  execution:
+    num_gpus: 4
+    sleep_between_spawns: 0.3
+    aggregator_warmup_time: 30
+    monitoring:
+      enabled: false
