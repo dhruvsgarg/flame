@@ -4,6 +4,12 @@
 # Run:
 #   python -m flame.launch.run_experiment \
 #       lib/python/examples/FMoW/expt_scripts_2026/fmow_fedavg_n200.yaml
+#
+# Satellite link layer: edit the &link_layer block (shared by trainer and aggregator).
+#   off (default):  enabled: false
+#   direct:         enabled: true, routing: direct, visibleOnly: false
+#   directvisible:  enabled: true, routing: direct, visibleOnly: true
+#   isl:            enabled: true, routing: isl
 
 experiments:
   - name: fmow_fedavg_n200
@@ -22,6 +28,19 @@ experiments:
       hyperparameters:
         batchSize: 16
         learningRate: 0.0004
+        linkLayer: &link_layer
+          enabled: false
+          affectsDelay: true
+          routing: direct            # direct | isl
+          direct:
+            visibleOnly: false       # direct only: select only satellites in view
+          transfer:
+            unreachableCommS: 86400  # direct only: delay for a satellite with no pass
+          isl:                       # isl only
+            throughputMbps: 2500
+            gatewaySelection: best_rate
+            latencyPath: lib/python/examples/fmow/metadata/leo/latency.npz
+          satelliteEcefPath: lib/python/examples/fmow/metadata/leo/ecef.npz
 
     aggregator:
       config_template: metadata/aggregator_base.json
@@ -48,6 +67,7 @@ experiments:
           min_trainers_join_timeout_s: 600
           trainer_recv_wall_timeout_s: 600
           sync_partial_dispatch: true
+          linkLayer: *link_layer
           
         selector:
           kwargs:
