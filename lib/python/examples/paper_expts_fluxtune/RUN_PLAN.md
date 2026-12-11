@@ -108,14 +108,35 @@ fix FwdLLM's plateau (runs 11–13 peak 0.849–0.857).
 
 **Order:** P0-C/I in parallel → P0-E4, P0-E1, P0-E2 → freeze the recipe → P0-E5. P1 fits in around them; P2 only if time.
 
-### D. Still open (decide before building)
+### D. Decisions and open questions (operator 2026-12-11)
 
-1. Was the paper submitted as the root outline describes (10-30), and where is the submitted .tex?
-2. E5: does a phone know it is leaving (OS notice), or must it checkpoint uploads (more bytes)? Minimum k worth uploading?
-3. FwdLLM under availability: what its code does on dropout (wait, replace, or redo the iteration), so the baseline stays faithful.
-4. Compute: Tier 1 adds ~10 runs, 1.7B ones 15–30 h on 4 GPUs; shepherd's GPUs were 85% used by another user on 12-11.
-5. Targets for the new cells (FwdLLM DNF rule: time to FwdLLM's peak plus "≥ X×").
-6. Naming: SwiFT in the paper, `fluxtune` in code and docs.
+**Decided:**
+1. **The paper was submitted** as the root outline (10-30) describes. The submitted .tex is not in this repo; the root outline is
+   the reference for what was claimed.
+2. **Departure signal for E5:** the phone uses on-device telemetry to predict when it goes offline (and comes back) and sends its
+   update before leaving. No checkpointed uploads are needed. Reconcile with the submitted non-goal "availability prediction": this is
+   device-side session prediction feeding the upload, not server-side selection (Felix's).
+3. **E5's design is not settled:** a plain average weighted by k is the baseline design, not the answer. First name the bottleneck E5
+   attacks, then choose the mechanism (ideas below).
+4. **FwdLLM under availability:** check what FwdLLM's code does on dropout. If it does nothing, which is likely, give it a standard
+   policy: the Google FL system's over-selection (select ~130% of the target, keep the first reports, drop stragglers at a deadline;
+   Bonawitz et al. 2019) or the timeouts SOTA systems use, Felix's included. Pick one, document it, and use it in every gated arm.
+5. **Experiments launch later;** nothing runs until the plan is settled.
+6. **Targets are per dataset,** as before (0.86 AG News, 0.82 Yelp-P, 0.65 Yahoo), revisited once the new cells exist.
+
+**E5 ideation (P0-C1; open):**
+- *Are perturbations equal?* A priori yes: with v ~ N(0, I), each z_i·v_i has the same mean and about the same variance (≈ p‖∇f‖²),
+  so k-weighted averaging is the minimum-variance combination of i.i.d. samples. Weighting by |z_i| is the max-|JVP| pick, biased and
+  measured worse (run 26). So reweighting single perturbations is unlikely to help; what to spend the session on is the lever.
+- *Bottlenecks:* (a) signal per server step (cos ≈ 0.003), (b) device time per task vs session length (1.7B: 28.4 min task,
+  10.2 min median session), (c) uplink bytes (one adapter-sized vector per task).
+- *Candidates:* P per client sized to the predicted session (spend compute where the session allows); dispatch that fits tasks to
+  remaining session time; coordinated perturbations across a buffer (antithetic / orthogonal sets, so noise cancels faster than i.i.d.);
+  seed-based upload (send P scalars z_i plus a seed; the server regenerates v_i, as FedKSeed / MeZO do), which cuts uplink to
+  bytes, attacks (c), and makes partial uploads trivial. Prior art to check: Anytime Minibatch, FedNova, REFL, FedKSeed.
+
+**Still open:** compute and node plan for Tier 1 (1.7B runs 15–30 h on 4 GPUs; shepherd shared); FwdLLM-specific handling for E5
+arms (it has no perturbation mean to upload partially).
 
 ## Status board (keep current: update on every launch, finish and decision)
 
