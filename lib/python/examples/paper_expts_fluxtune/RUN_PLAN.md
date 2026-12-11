@@ -8,9 +8,118 @@ the recipe, queue and scoring; task cost D per model: [D_CALIBRATION.md](D_CALIB
 1. When a run starts or finishes, update its status on the board below, with its node, config file, and log file paths.
 2. When a plot is made, add its path (and the script that made it) next to the run(s) it shows.
 
+## Read me first (2026-12-11; branch `resume_swift`)
+
+**Sources of truth.** Claims as submitted: the root `fluxtune_paper_outline.md` (**SwiFT**, status 10-30): §0 guardrails, §1
+evidence ledger E1–E24, §10 runs. The older `_metadata/fluxtune_paper_outline.md` (FluxTune E1–E4 framing) is superseded.
+Per-run numbers: this file's tables below; Q1–Q8 readout: [temp_fxtune_abl.md](../_metadata/temp_fxtune_abl.md). One seed everywhere;
+gaps < 2.3 pt are ties.
+
+### A. What worked and went into the MLSys submission
+
+**Pitch:** "Budgeting, not gating, the noise". Two claimed mechanisms: *signal-calibrated steps* (step ρ_t‖θ‖, ρ decays so weight
+growth Φ ends at Φ_budget 4) and *signal-sized buffering* (client uploads the mean of P 10 perturbations; server updates every N 50
+client updates, no variance gate). Cohort-free async participation is inherited from FedBuff, not claimed.
+
+| Cell | SwiFT peak | FwdLLM peak | Time | Bytes |
+|---|---|---|---|---|
+| DistilBERT · AG News | 0.880 (q2) | 0.849 (run 1) | 7.0× sooner to FwdLLM's peak; 0.86 at 3.4 h vs never | not computed |
+| DistilBERT · Yahoo | 0.680 (r3b) | 0.616 (run 28, DNF) | 0.65 at 3.5 h vs never | not computed |
+| SmolLM2-1.7B · Yahoo | 0.602 (6c) | 0.508 | 6.2× sooner to 0.508 | 3.0× fewer GB |
+| RoBERTa-L · Yelp-P | 0.834 (run 4b) | never learns (rb60, 0.500) | no comparison (R1c open) | — |
+
+Mechanism evidence that held: growth law Φ = Π√(1+ρ²) within 2.4% on 13 runs (E1); without the budget the same recipe falls to chance
+(q1 0.868 → 0.296; Yahoo −3.2 pt, E2); the budget holds the peak (E3); FwdLLM's variance gate tracks ‖g‖², not step quality, and its
+work per update grows 9 → 56 iterations (E7, E10); FwdLLM holds a cohort 83 min per update on 1.7B vs a 10.2 min median phone session
+(E12); without the buffer, learning is far slower (r2b, E20); DistilBERT settings transfer AG News → Yahoo (E23); async alone does not
+fix FwdLLM's plateau (runs 11–13 peak 0.849–0.857).
+
+### B. Over- and under-claimed
+
+**Overclaimed or unsupported (keep out of the text, or narrow):**
+- **The step rule does not make it faster.** −step (SGD lr 0.01 inside SwiFT's buffer, r2s) ties SwiFT: 0.877 vs 0.880, 0.86 at 3.5 vs
+  3.4 h (E19). The speedup and bytes vs FwdLLM still stand; they come from buffering, averaging and async, not from the step rule. What
+  the step rule shows: no lr screen, no collapse (r4a, q1). Only a second model can show SGD's lr fails to transfer (P0-E3).
+- **The budget vs weight decay** ties on accuracy (E22); its win is time only (2.3× vs SwiFT + WD, 9× vs FwdLLM + WD to 0.86).
+- **cos ≈ √(PN/p) as step quality:** the measured cosine is 10–15× lower; use it for scaling only (E13).
+- **"Same Φ at peak for every model":** DistilBERT ≈ 3.7, 1.7B ≥ 13 (E4).
+- **Availability and real traces:** in early drafts, but cannot run (no wiring, R5); deleted from the text.
+- **Non-IID / held cohort as the noise source:** unmeasured (R6, R9 not run).
+- **"3 × 3 grid":** only four cells exist.
+
+**Underclaimed (evidence exists, not used):**
+- **Bytes on the DistilBERT cells** (bytes to FwdLLM's peak never computed, outline §10.3); only 1.7B's 3.0× is in the text.
+- **Device work per update:** fixed 1,000 forward passes vs the gate's 180 → 1,140 (E10); an energy angle.
+- **Task vs session:** 64% of MobiPerf sessions are shorter than SwiFT's 1.7B task (E12); this motivates availability (P0-C1), not just a hold CDF.
+- **Async baselines** (runs 11–13 all plateau) are not in the text.
+- **Near-IID 1.7B · Yahoo** (`paper_su`, pulled 12-11): FwdLLM peaks 0.530, then falls to 0.48 as ‖θ‖ grows 13.6×; SwiFT still climbing
+  (0.617 at c283, killed at 15 h). A second FwdLLM fall at shipped settings (§0 currently bans that claim; needs a full run).
+- **Open:** gap to backprop: 1.7B · Yahoo 0.602 vs ~0.77 centralised (r 4); ~2.4 pt on DistilBERT · AG News.
+
+### C. Plan (P0 > P1 > P2)
+
+**Decided 12-11 (operator):**
+- Evaluation runs in three tiers: (1) 3 models × 3 datasets × {SwiFT, FwdLLM}, always available, 1 seed;
+  (2) availability traces, both methods, one cell per model; (3) more seeds on the headline cells only.
+- Availability becomes a P0 contribution (P0-C1).
+- FwdLLM + WD is an ablation only, never a baseline.
+- Headline angles stay speedup and communication; the step rule is credited for what it measurably adds (B).
+
+**Tags:** *Sol* = makes the solution work · *Contr* = a claimed contribution · *Eval* = end-to-end evaluation · *Abl* = ablation / microbenchmark.
+
+**P0**
+
+| ID | Kind | Task | Helps |
+|---|---|---|---|
+| P0-C1 | Concept | **Anytime perturbation upload (E5).** *Today:* a client runs all P = 10 perturbations (20 forward passes), uploads once at the end; if it leaves first, the work is lost (or, with Felix's send gate, delivered stale on return); FwdLLM's held cohort waits for or replaces it. On 1.7B a SwiFT task takes a median 28.4 min, and 64% of sessions are shorter. *Proposed:* the client keeps a running mean and uploads it with its count k ≤ P when its session ends; the server weights by k, and the buffer fills in perturbations, not clients. *Why better:* each perturbation is an i.i.d. unbiased sample of the same estimator, so a partial task is unbiased, only noisier, and weighting by k is the minimum-variance combination. Partial backprop work (fewer local steps) is biased (FedNova's objective inconsistency). No wasted compute; fresh, not stale, uploads. *Prior art to check:* Anytime Minibatch (Ferdinand et al. 2019), FedNova, REFL. Wording: §0 bans "count"-based phrasing. | Contr, Sol |
+| P0-C2 | Concept | **Attribute the speedup and bytes** to buffering + averaging + async (r2b, run 10, runs 11–13); decide what the step rule claims. The −step run on a second model (P0-E3) decides whether it can claim time. | Contr, Abl |
+| P0-C3 | Concept | **1.7B · Yahoo gap to backprop** (0.602 vs 0.77). Not heterogeneity (near-IID 0.617). Suspects: (a) Φ_budget 4 vs FwdLLM peak Φ ≥ 13; (b) N 50 unchecked on 1.7B (F3b), and a larger N helped DistilBERT (r8b); (c) LoRA r 2 on q,v only (ceiling measured at r 4); (d) classifier head trainable / init on a decoder LM. | Sol, Eval |
+| P0-I1 | Impl | Port Felix's audited `ClientAvailability` path into `fwdllm_aggregator` (send gate, withheld delivery; FT-N5). FwdLLM's dropout handling must follow its own code. | Eval |
+| P0-I2 | Impl | E5: trainer running mean + k; aggregator weights by k; buffer in perturbations; departure signal (see D). | Contr |
+| P0-I3 | Impl | Forward-gradient emulator (backprop gradient projected on random perturbations, same schedule; FT-N23) + SmolLM2 head check. | Sol |
+| P0-I4 | Impl | Charge profiles and D for every new cell (Yelp-P stale, FwdLLM 1.7B on AG News's profile); per-cell targets. | Eval |
+| P0-E1 | Expt | **Tier 1:** the 5 missing cells × 2 methods (DistilBERT · Yelp-P; RoBERTa-L · AG News, · Yahoo; 1.7B · AG News, · Yelp-P), plus RoBERTa-L FwdLLM (R1c, after P1-C1). | Eval |
+| P0-E2 | Expt | **Tier 2:** `mobiperf_3st_50` + `syn_50_3st`; SwiFT ± E5 and FwdLLM; one cell per model. | Contr, Eval |
+| P0-E3 | Expt | −step (SGD at the DistilBERT lr) on 1.7B or RoBERTa-L; −E5 under traces. | Abl |
+| P0-E4 | Expt | 1.7B · Yahoo: emulator screens over Φ_budget {4, 8, 13} × N {50, 100} × r {2, 4} → one FL run. | Sol |
+| P0-E5 | Expt | **Tier 3 (after freeze):** 3 seeds (5 for FwdLLM; its final acc spans 0.25–0.76 across seeds, FT-D3) on the headline cells. | Eval |
+
+**P1**
+
+| ID | Kind | Task | Helps |
+|---|---|---|---|
+| P1-C1 | Concept | FwdLLM fidelity on RoBERTa-L: never learns (LoRA / BitFit, every lr, Yelp-P and AG News, α 1 and 100). Diff our setup (head, `classifier.dense` dropped, FD spacing) against FwdLLM's AE bundle; confirm FwdLLM's reported RoBERTa-L numbers. | Eval |
+| P1-C2 | Concept | Beyond classification: SQuAD (extractive QA, FwdLLM parity) first, then a generative task on SmolLM2 (token loss); metric EM / F1 or ROUGE. | Eval |
+| P1-C3 | Concept | Utility-aware aggregation: closed as a null (`grad_aware` within 0.6 pt, 14% slower; per-update cos ≈ 0.003). Only weighting by perturbation count (E5) stays. | Abl |
+| P1-I1 | Impl | SQuAD data manager + preprocessor (`trainer/utils/span_extraction_utils.py` exists). | Eval |
+| P1-I2 | Impl | FT-N21 real ↔ sim on big models. | Eval |
+| P1-I3 | Impl | From logs, no runs: bytes to FwdLLM's peak on the DistilBERT cells; Yahoo time to 0.616; runs 11–13 into the text. | Eval |
+| P1-E1 | Expt | SQuAD cell, SwiFT vs FwdLLM. | Eval |
+| P1-E2 | Expt | FwdLLM + WD on new cells (ablation); r3a to c1500 (fall to chance on Yahoo). | Abl |
+
+**P2**
+
+| ID | Kind | Task | Helps |
+|---|---|---|---|
+| P2-1 | Impl + Expt | Felix's selector (utility + availability) inside SwiFT under traces; credited to Felix, not claimed. | Eval |
+| P2-2 | Impl + Expt | −select (R9, needs code); R6 offline cosine bench. | Abl |
+| P2-3 | Expt | Runs 7, 27; ρ0 0.14 and N 20 reruns; FedAdam (R7c). | Abl |
+| P2-4 | Impl | Felix(P) lr (placeholder 0.075); FT-N20 augmentation; FT-N24 slot accounting; red tests (FT-N10/N11); stale CLAUDE.md naming and `05-evaluation.tex` retired content. | Eval |
+
+**Order:** P0-C/I in parallel → P0-E4, P0-E1, P0-E2 → freeze the recipe → P0-E5. P1 fits in around them; P2 only if time.
+
+### D. Still open (decide before building)
+
+1. Was the paper submitted as the root outline describes (10-30), and where is the submitted .tex?
+2. E5: does a phone know it is leaving (OS notice), or must it checkpoint uploads (more bytes)? Minimum k worth uploading?
+3. FwdLLM under availability: what its code does on dropout (wait, replace, or redo the iteration), so the baseline stays faithful.
+4. Compute: Tier 1 adds ~10 runs, 1.7B ones 15–30 h on 4 GPUs; shepherd's GPUs were 85% used by another user on 12-11.
+5. Targets for the new cells (FwdLLM DNF rule: time to FwdLLM's peak plus "≥ X×").
+6. Naming: SwiFT in the paper, `fluxtune` in code and docs.
+
 ## Status board (keep current: update on every launch, finish and decision)
 
-Last updated 2026-10-30 (run 3 RoBERTa `fwdllm` = rb60 run, decision 19). Paths relative to `lib/python/examples/fwdllm/`; run dirs under `experiments/`.
+Last updated 2026-12-11 ("Read me first" added above; R-arm and near-IID 1.7B results pulled into Done; no new runs since 10-30). Paths relative to `lib/python/examples/fwdllm/`; run dirs under `experiments/`.
 
 **Running**
 
@@ -41,6 +150,8 @@ The 10-24 RoBERTa S `fluxtune` run (`rbflux_20261024/`) never launched (dry run 
 
 | ID | Outcome | Detail |
 |---|---|---|
+| R-arms (10-29 16:19 → 10-30 00:42, shepherd bench, 1 GPU / leg, `watch_paper_runs.py` stops; pulled 12-11) | DistilBERT · AG News unless noted; best = raw eval, (sm) = 5-eval smoothed peak. **r2s** (−E2: SGD lr 0.01 + FluxTune buffer) PLATEAU c1122: best 0.878 (sm 0.877), final 0.868, Φ 3.34, 11.0 vclock h — **matches full FluxTune (q2 sm 0.880): E2 shows no accuracy gain at this cell.** **r2b** (FwdLLM pick + var gate + held cohort + trust ratio; changes E1/E3/E4 at once, not a clean −E3) FELL guard c209: sm peak 0.603, final 0.649. **r4a** (FwdLLM lr 0.03) FELL c300: peak 0.54 → 0.25 (chance) at Φ 8.9, 35.5 vclock h. **r7a** (FwdLLM lr 0.01 + WD 0.0026) PLATEAU c1127: best 0.866, final 0.849, 42.6 vclock h — **WD alone lifts FwdLLM's peak above 0.86** (vs 0.855), 10× slower than FluxTune. **r7b** (const ρ + WD auto) PLATEAU c1161: best 0.865, final 0.8625. **r8a** (N 10, s fixed) cap c300: best 0.641, final 0.437. **r8b** (N 90, s fixed) cap c300: best 0.870, final 0.869, 3.66 vclock h (q2 N 50 at c300 ≈ 0.85). **r3a** (DistilBERT · Yahoo, const ρ) cap c751: best 0.679, final 0.644, Φ 6.27 (falling). **r3b** (DistilBERT · Yahoo, `exp` Φ_b 4) cap c746: best 0.686, final 0.679, Φ 2.76 — **beats run 29 (Φ_b 2, 0.662)**. Logged Φ on WD arms is the plan, not ‖θ‖ (read `trainable_weight_norm`). r3a/r3b first try in `paper_runs_20261029` FAIL rc −15 (killed at c11 for cos-audit cost) | shepherd `fwdllm/paper_runs_20261029/` (r2s r2b r4a r7a r7b r8a r8b), `paper_runs_20261029y/` (r3a r3b): `verdicts.json`, `watch.log`, `bench.log`, `POOL/<arm>/`; table: `expt_scripts/check_ablations.py <dir>`; design: [temp_fxtune_abl.md](../_metadata/temp_fxtune_abl.md) |
+| SmolLM2-1.7B · Yahoo near-IID α 100 (`paper_su_20261029`, 10-29 11:49 → 15 h bench timeout, jayne; pulled 12-11) | Both killed at the 15 h timeout (rc 124, no final eval). **`fluxtune`** c283: best 0.617, still rising (last 5: 0.607–0.617); ‖θ‖ 6.37 → 15.06 (2.4×). **`fwdllm`** c727: best 0.530, last 0.48; ‖θ‖ 7.45 → 101 (13.6×, collapsing). Near-IID does not rescue 1.7B · Yahoo: FluxTune per-commit progress is the bottleneck, not heterogeneity | jayne `fwdllm/paper_su_20261029/POOL/{su_flux,su_fwd}/runs/*/run_20261029_114901_*` (telemetry has no vclock field: read `vclock_charge`) |
 | AG News ablation + strategy queue (10-28 18:30 → 10-29 02:06, shepherd bench, `expt_scripts/queue_ablations_bench.sh`, 2 GPUs / leg, 4 h timeout) | Run ids = `aNN`. **Reached 0.86 ×2:** 8 (c501, 46 min wall, 4.15 vclock h), 10 (c377, 41 min, 32.6 h), 14 (c501, 47 min, 4.24 h), 19 (c369, 58 min, 4.93 h), 20 (c745, 50 min, 4.19 h), 21 (c365, 33 min, 2.69 h). **DNF:** 17 N 10 (cap 1000, peak 0.8355), 18 N 20 (cap 1000, peak 0.8593), 26 max-\|JVP\| (cap 1000, peak 0.8514), 22 momentum 0.8 (diverged to 0.25), baselines 11 / 12 / 13 (saturation stop, peaks 0.857 / 0.8555 / 0.8491, final 0.8553 / 0.8464 / 0.8295). **Stopped by hand 20:41** (first queue, no final eval): 15 (peak 0.8583), 16 (peak 0.7924). Full per-run numbers: §3.2 | first queue `paper_ab_20261028/` (a08, a10, a15, a16; `queue.log`, `bench.log`, `autostop.log`); second queue `paper_ab_20261028b/` (the rest; `queue.log`, `bench.log`); both under `lib/python/examples/fwdllm/` on **shepherd**, runs under `POOL/<arm>/runs/` |
 | P1 run 29: DistilBERT · Yahoo `fluxtune` (10-27 11:29 → 13:57, jayne bench, 8 workers) | **Target reached: 0.65 ×2 at c557** (`[BudgetStop] reason=target`, clean exit), 2.5 h wall (8,841 s), 17,200 vclock s (4.8 h), 27,979 tasks, Φ 1.82. 140 evals, peak **0.662**, **final full-test eval 0.652 / loss 1.341**. Run 28 `fwdllm` DNF (peak 0.616 at 46.7 vclock h) → FluxTune reaches 0.65 where FwdLLM never does | run dir `paper_dy_20261027/POOL_full_flux/P_fluxtune/runs/syn_0_fluxtune_s1/run_20261027_112923_P_fluxtune_fluxtune_yahoo_n100_smoke_syn_0_sim` (`telemetry/aggregator_*.jsonl`, `bench.log`, `bench_summary.json`); `paper_dy_20261027/{pipeline.log,bench_full_flux.log,P_fluxtune.yaml}` |
 | P1 run 4b: RoBERTa-L · Yelp-P `fluxtune`, LoRA r 6, no momentum (decision 16; 10-26 02:55 → 08:56, jayne bench GPUs 4–7, 30 workers) | **Target reached: 0.82 ×2 at c401** (`[BudgetStop] reason=target`, clean exit), 404 commits, **6.0 h wall (364 min), 97.9 vclock h** (16×), 20,229 tasks. Peak 0.834, last periodic eval 0.833, **final full-test eval 0.8264 / loss 0.408**. Φ 2.02 (budget 4 not used up); trainable weight norm 9.9 → 19.9 (2.0×), no divergence. First P3 paper point | run dir `paper_rb_20261026b/POOL/rb_paper/runs/syn_0_fluxtune_s1/run_20261026_025521_fluxtune_yelp-p_n100_smoke_syn_0_sim` (`telemetry/aggregator_*.jsonl`, `bench.log`, `bench_summary.json`); `paper_rb_20261026b/bench.log`; config `paper_rb_20261026b/fluxtune_yelp-p_n100_smoke_syn_0_sim.yaml`; launcher `paper_rb_20261026b/launch.sh` |

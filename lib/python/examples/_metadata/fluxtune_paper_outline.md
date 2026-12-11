@@ -5,7 +5,7 @@ Rules: [PAPER_TEMPLATE.md](PAPER_TEMPLATE.md) Parts A-B (P# = its moves), Part E
 (gaps are properties of forward-only training; FwdLLM is the instrumented case study; FwdLLM terms first).
 Evidence: [EXPERIMENTS.md](../paper_expts_fluxtune/EXPERIMENTS.md), [RUN_PLAN.md](../paper_expts_fluxtune/RUN_PLAN.md),
 [cheatsheet](../fwdllm/fl_fwd_ft_pipeline_cheatsheet.md) §8, [FLUXTUNE_READINESS.md](FLUXTUNE_READINESS.md), firewall [BASELINES.md](BASELINES.md).
-**Scope now:** title → §5. **Status:** P1 DistilBERT · AG News done; P3 / P4 `fluxtune` running (decision 15), `fwdllm` arms next.
+**Scope now:** title → §5. **Status (2026-12-11):** superseded by the root `fluxtune_paper_outline.md` (SwiFT, as submitted); plan in [RUN_PLAN.md](../paper_expts_fluxtune/RUN_PLAN.md) "Read me first".
 **Headline so far (P1, 1 seed):** 4.8× to FwdLLM's peak, ≥ 6.2× at 0.86, +1.8 pt peak; FwdLLM DNF (0.855). Never extrapolate a DNF.
 
 ## 0. Vocabulary, concepts, choices
