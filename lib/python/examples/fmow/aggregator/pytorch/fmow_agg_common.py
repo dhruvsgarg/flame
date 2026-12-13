@@ -154,6 +154,8 @@ class FMoWAggregatorMixin(SatelliteSimulation):
 
     def evaluate(self) -> None:
         """Evaluate (test) a model."""
+        if getattr(self, "_round_committed", None) is False:
+            return  # still collecting updates: the model hasn't changed
         # Gate eval cadence (evalEveryNRounds) instead of evaluating every round;
         # the full test pass dominates per-round cost at n300. Used by the
         # FedDance arm (this is its aggregator stack). Always eval round 1.

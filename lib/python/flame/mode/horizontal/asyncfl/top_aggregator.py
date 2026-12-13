@@ -1024,6 +1024,8 @@ class TopAggregator(SyncTopAgg):
             self._avail_free_slot_ledger(channel, end)
             self._avail_drop_inflight(end)
             self._task_ledger.pop((end, "train"), None)
+            if not self.simulated:
+                self._on_empty_update(end, msg)
             return
 
         # NOTE: Only 2 types of messages are expected here: (i) model

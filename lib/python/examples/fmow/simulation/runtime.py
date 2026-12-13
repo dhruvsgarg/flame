@@ -248,6 +248,15 @@ class SatelliteSimulation:
                 "No replacement policy is configured."
             )
 
+    def _on_empty_update(self, end, msg):
+        """Same rule as simulated mode: no retry until the satellite's next capture."""
+        super()._on_empty_update(end, msg)
+        header = msg.get(MessageType.SATELLITE_ASSIGNMENT) or {}
+        if "next_capture_s" in header:
+            ready = header["next_capture_s"]
+            self._satellite_retry_at[end] = math.inf if ready is None else float(ready)
+            self._task_ledger.pop((end, "train"), None)
+
     def _extra_unavailable_trainers(self):
         busy = {end for end, ready in self._satellite_retry_at.items() if ready > self.satellite_now_s()}
         return super()._extra_unavailable_trainers() | self._satellite_failed_ends | busy

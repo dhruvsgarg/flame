@@ -831,6 +831,9 @@ class TopAggregator(ClientAvailability, Role, metaclass=ABCMeta):
     def _validate_simulated_quorum(self, channel, buffered, first_k):
         pass
 
+    def _on_empty_update(self, end, msg):
+        """Real-mode hook: `end` had no data to train on."""
+
     def _prepare_training_dispatch(self, channel, ends, msg):
         return msg
 
@@ -1105,6 +1108,8 @@ class TopAggregator(ClientAvailability, Role, metaclass=ABCMeta):
                 channel._selector.on_update_received(end, msg, self._round, accepted=_accepted)
             if _wait_k and not _accepted:
                 self._avail_free_slot_ledger(channel, end)
+                if msg.get(MessageType.DATASET_SIZE) == 0 and not self.simulated:
+                    self._on_empty_update(end, msg)
                 
         if _wait_k and len(self._sync_accepted_ends()) < agg_goal:
             # FX-N37: no commit below K; the cache carries, distribute replaces timed-out picks.
