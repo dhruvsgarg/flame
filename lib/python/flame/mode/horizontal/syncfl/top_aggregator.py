@@ -326,7 +326,7 @@ class TopAggregator(ClientAvailability, Role, metaclass=ABCMeta):
         Empty set otherwise. A satellite index comes from the end's first reply
         when known, else from the trainer registry (task_id -> trainer_id - 1), so
         the filter applies from the first selection. Ends with neither stay eligible."""
-        rt = self.link_runtime_uplink
+        rt = getattr(self, "link_runtime_uplink", None)
         if rt is None or rt.cfg.routing != "direct" or not rt.cfg.direct.visible_only:
             return set()
         from flame.link.visibility import (

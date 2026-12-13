@@ -10,6 +10,8 @@
 #   direct:         enabled: true, routing: direct, visibleOnly: false
 #   directvisible:  enabled: true, routing: direct, visibleOnly: true
 #   isl:            enabled: true, routing: isl
+# Direct routing also needs a small agg_goal and c (e.g. 3): 118 of these 200 satellites
+# ever see the station, 2-6 at a time.
 
 experiments:
   - name: fmow_fedavg_n200
@@ -35,7 +37,7 @@ experiments:
           direct:
             visibleOnly: false       # direct only: select only satellites in view
           transfer:
-            unreachableCommS: 86400  # direct only: delay for a satellite with no pass
+            unreachableCommS: 86400  # stall when a satellite never has a path
           isl:                       # isl only
             throughputMbps: 2500
             gatewaySelection: best_rate
